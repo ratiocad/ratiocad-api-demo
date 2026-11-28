@@ -110,7 +110,8 @@ ratiocad-api-demo/
 ## 链接
 
 - 官网：**https://ratiocad.com**
-- API 文档：即将上线 —— API 支持请联系 **info@ratiocad.com**
+- API 文档：**https://docs.ratiocad.com**
+- 支持与反馈：遇到问题或有建议？欢迎联系 **info@ratiocad.com**
 - 获取 API Key：在 https://ratiocad.com 注册并在控制台创建
 
 ## 许可证
