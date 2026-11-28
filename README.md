@@ -109,7 +109,7 @@ demo/
 ## Links
 
 - Website: **https://ratiocad.com**
-- API docs: coming soon — for API support, contact **info@ratiocad.com**
+- API docs: **https://docs.ratiocad.com** · API support: **info@ratiocad.com**
 - Get an API key: sign up at https://ratiocad.com and create one in your dashboard
 
 ## License
