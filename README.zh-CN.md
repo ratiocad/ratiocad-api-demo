@@ -30,7 +30,18 @@
 
 ## 快速开始
 
-环境要求：**Node.js >= 20**（使用内置 `fetch`，无 npm 依赖）。
+环境要求：**Node.js >= 20**（使用内置 `fetch`，无 npm 依赖 —— 无需 `npm install`）。
+
+<details>
+<summary>还没有安装 Node.js？</summary>
+
+1. 从 [nodejs.org](https://nodejs.org/zh-cn) 下载 **LTS** 安装包（≥ 20）安装即可（默认选项即可）。
+2. 在终端验证：
+
+   ```bash
+   node -v    # 应输出 v20.x 或更新版本
+   ```
+</details>
 
 ```bash
 git clone https://github.com/RatioCAD/ratiocad-api-demo.git

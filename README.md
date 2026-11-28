@@ -30,7 +30,18 @@ Three pages simulate a realistic third-party integration (e.g. a 3D-printing quo
 
 ## Quick start
 
-Requirements: **Node.js >= 20** (uses built-in `fetch`, no npm packages).
+Requirements: **Node.js >= 20** (uses built-in `fetch`, no npm packages — no `npm install` needed).
+
+<details>
+<summary>Don't have Node.js yet?</summary>
+
+1. Download the **LTS** installer (≥ 20) from [nodejs.org](https://nodejs.org/) and install it (the default options are fine).
+2. Verify in a terminal:
+
+   ```bash
+   node -v    # should print v20.x or newer
+   ```
+</details>
 
 ```bash
 git clone https://github.com/RatioCAD/ratiocad-api-demo.git
