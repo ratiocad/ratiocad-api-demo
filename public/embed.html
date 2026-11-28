@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Third-party Host Page Simulation — RatioCAD 3D Preview iframe Embed Demo</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f8fafc; color: #1f2937; }
+  header { background: #0f172a; color: #fff; padding: 14px 24px; }
+  header h1 { font-size: 16px; margin: 0 0 4px; }
+  header p { font-size: 12px; color: #94a3b8; margin: 0; }
+  .wrap { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+  .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .panel h2 { font-size: 14px; margin: 0 0 10px; color: #334155; }
+  iframe { width: 100%; height: 720px; border: 0; border-radius: 10px; background: #111827; display: block; }
+  #events { font-size: 12px; font-family: Consolas, monospace; color: #475569; min-height: 20px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+  .row label { display: flex; align-items: center; gap: 4px; color: #475569; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  nav { margin-top: 8px; font-size: 12px; }
+  nav a { color: #7dd3fc; text-decoration: none; margin-right: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Third-party Website (Host Page Simulation)</h1>
+  <p>Your users browse products / submit orders here; this page simulates embedding a RatioCAD 3D preview on a third-party site — the viewer itself is served by RatioCAD, and the host only writes a single iframe.</p>
+  <nav>
+    <a href="/">Upload &amp; Parse Demo</a>
+    <a href="/embed.html">iframe Embed Config (this page)</a>
+    <a href="/gallery.html">Thumbnail Gallery Demo</a>
+    <a href="https://ratiocad.com" target="_blank" rel="noopener">ratiocad.com ↗</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <div class="panel">
+    <h2>Embed configuration (URL params — simulates "show/hide toolbar items on demand")</h2>
+    <div class="row">
+      <label><input type="checkbox" id="optMeta" checked /> Show filename/expiry bar (meta)</label>
+      <label><input type="checkbox" id="optToolbar" checked /> Show viewer toolbar</label>
+      <label><input type="checkbox" id="optFull" /> Hide fullscreen button (hide_tools=fullscreen)</label>
+      <span style="color:#94a3b8;">Lightweight entry: <code>/embed.html?token=…&amp;embed=1</code> — no site chrome, opens seconds faster than the share page</span>
+    </div>
+    <div class="row">
+      <label>Viewer height:
+        <input type="range" id="optHeight" min="400" max="1200" step="20" value="720" style="width:160px;" />
+        <span id="heightVal">720px</span>
+      </label>
+      <label>Language (<code>locale</code> param):
+        <select id="optLocale" style="padding:4px 8px;">
+          <option value="" selected>Follow browser</option>
+          <option value="zh-CN">中文</option>
+          <option value="en-US">English</option>
+          <option value="ja-JP">日本語</option>
+        </select>
+      </label>
+      <span id="tokenInfo" style="color:#64748b;font-size:12px;"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>3D preview (iframe ← viewer host, set by VIEWER_ORIGIN in .env)</h2>
+    <iframe id="previewFrame" src="" allow="fullscreen"></iframe>
+    <p style="font-size:12px;color:#64748b;margin:8px 0 0;">
+      iframe src: <code id="srcText"></code> (<code>allow="fullscreen"</code> is required for the fullscreen button inside the iframe to work;
+      in production the embed GLB is served from a CDN edge cache — repeat previews of the same token open instantly)
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>postMessage events (cross-iframe messaging — the host learns the load state from these)</h2>
+    <div id="events">(waiting for iframe messages…)</div>
+  </div>
+</div>
+
+<script>
+  // The demo token is resolved at runtime from the API key's own task list:
+  // GET /tasks (latest success) → POST /task/{id}/share → token.
+  // No hardcoded task IDs — works out of the box with any valid API key.
+  let TOKEN = null;
+  const frame = document.getElementById("previewFrame");
+
+  // Viewer host origin: injected by the demo server via /config.json (.env VIEWER_ORIGIN).
+  // Production value is https://ratiocad.com (embed GLB is CDN edge-cached → instant repeat previews).
+  let VIEWER_ORIGIN = "https://ratiocad.com";
+
+  function note(text) { document.getElementById("events").textContent = text; }
+
+  async function resolveToken() {
+    try {
+      const r = await fetch("/api/v1/tasks?page=1&page_size=1&status=success");
+      const d = await r.json();
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const t = d.items && d.items[0];
+      if (!t) {
+        note("No parsed models found for this API key yet — upload one on the Upload & Parse page first, then revisit.");
+        return;
+      }
+      const s = await fetch(`/api/v1/task/${t.task_id}/share`, { method: "POST" });
+      const data = await s.json();
+      if (!s.ok) throw new Error(`HTTP ${s.status}: ${JSON.stringify(data.detail || data)}`);
+      TOKEN = data.token;
+      document.getElementById("tokenInfo").textContent =
+        `Demo model: ${t.filename} (task ${t.task_id.slice(0, 8)}…) — token from POST /task/{id}/share (idempotent)`;
+      reload();
+    } catch (e) {
+      note("Failed to resolve a demo token: " + e.message);
+    }
+  }
+
+  fetch("/config.json")
+    .then((r) => r.json())
+    .then((c) => { VIEWER_ORIGIN = (c.viewerOrigin || VIEWER_ORIGIN).replace(/\/$/, ""); })
+    .catch(() => {})
+    .then(resolveToken);
+
+  function buildSrc() {
+    // Lightweight embed entry: token is passed as a query param (in production you can
+    // have nginx rewrite /embed/{token} onto /embed.html for cleaner URLs)
+    const params = new URLSearchParams({ embed: "1", token: TOKEN });
+    if (!document.getElementById("optMeta").checked) params.set("hide_meta", "1");
+    if (!document.getElementById("optToolbar").checked) params.set("hide_toolbar", "1");
+    if (document.getElementById("optFull").checked) params.set("hide_tools", "fullscreen");
+    const locale = document.getElementById("optLocale").value;
+    if (locale) params.set("locale", locale);
+    return `${VIEWER_ORIGIN}/embed.html?${params}`;
+  }
+
+  function reload() {
+    if (!TOKEN) return;
+    const src = buildSrc();
+    document.getElementById("srcText").textContent = src;
+    frame.src = src;
+  }
+  document.querySelectorAll("input[type=checkbox],select").forEach((c) => (c.onchange = reload));
+  // The height slider only changes the iframe height — no reload needed
+  document.getElementById("optHeight").oninput = (e) => {
+    const h = e.target.value + "px";
+    document.getElementById("heightVal").textContent = h;
+    frame.style.height = h;
+  };
+
+  // postMessage protocol: viewer:ready / viewer:error (GlbViewer model events).
+  // The host learns the load state from these; origin validation is enforced dynamically.
+  window.addEventListener("message", (e) => {
+    if (e.origin !== VIEWER_ORIGIN) return;
+    document.getElementById("events").textContent =
+      `${new Date().toLocaleTimeString()} received: ${JSON.stringify(e.data)}`;
+  });
+</script>
+</body>
+</html>

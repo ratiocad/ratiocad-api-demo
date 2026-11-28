@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Third-party Site Simulation — Thumbnail Grid with Click-to-Preview 3D Dialog</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f8fafc; color: #1f2937; }
+  header { background: #0f172a; color: #fff; padding: 14px 24px; }
+  header h1 { font-size: 16px; margin: 0 0 4px; }
+  header p { font-size: 12px; color: #94a3b8; margin: 0; }
+  header nav { margin-top: 8px; font-size: 12px; }
+  header nav a { color: #7dd3fc; text-decoration: none; margin-right: 14px; }
+  .wrap { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; cursor: pointer; transition: .15s; }
+  .card:hover { border-color: #2563eb; box-shadow: 0 6px 18px rgb(37 99 235 / 12%); transform: translateY(-2px); }
+  .card .thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #0b1020; display: block; }
+  .card .name { font-size: 13px; font-weight: 600; margin: 10px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .meta { font-size: 12px; color: #64748b; }
+  .card .open-tip { margin-top: 8px; font-size: 12px; color: #2563eb; }
+  .empty { padding: 48px 12px; text-align: center; color: #64748b; font-size: 14px; border: 1px dashed #cbd5e1; border-radius: 10px; }
+  /* Dialog */
+  #overlay { position: fixed; inset: 0; z-index: 100; background: rgb(15 23 42 / 62%); display: none; align-items: center; justify-content: center; }
+  #overlay.open { display: flex; }
+  #dialog { position: relative; width: min(1100px, 92vw); height: 86vh; background: #111827; border-radius: 12px; overflow: hidden; box-shadow: 0 24px 80px rgb(0 0 0 / 45%); display: flex; flex-direction: column; }
+  #dialog .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #1e293b; color: #e2e8f0; font-size: 13px; flex: 0 0 auto; }
+  #dialog .bar strong { font-weight: 600; }
+  #dialog .bar .spacer { flex: 1; }
+  #dialog .bar button { background: #334155; color: #cbd5e1; border: 0; border-radius: 6px; padding: 5px 12px; font-size: 12px; cursor: pointer; width: auto; margin: 0; }
+  #dialog .bar button:hover { background: #475569; }
+  #dialog iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #111827; }
+  #frames { position: relative; flex: 1; }
+  /* Poster progressive display: show the thumbnail large before the 3D is ready (perceived load <0.3s) */
+  #poster { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; background: #111827; transition: opacity .4s; }
+  #poster img { max-width: 88%; max-height: 82%; object-fit: contain; border-radius: 8px; opacity: .92; }
+  #poster.hide { opacity: 0; pointer-events: none; }
+  #poster .note { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #94a3b8; font-size: 12px; }
+  .hint { margin-top: 20px; font-size: 12px; color: #64748b; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Third-party Site — Model List (Host Simulation)</h1>
+  <p>Simulates a real integration: thumbnails come from the thumbnail endpoint (created when the model was parsed on the host side), and clicking a thumbnail opens a RatioCAD 3D preview dialog.</p>
+  <nav><a href="/">← Upload &amp; Parse Demo</a><a href="/embed.html">iframe Embed Config Demo</a><a href="/gallery.html">Thumbnail Gallery (this page)</a><a href="https://ratiocad.com" target="_blank" rel="noopener">ratiocad.com ↗</a></nav>
+</header>
+
+<div class="wrap">
+  <div class="grid" id="grid"></div>
+  <p class="hint">
+    Dialog iframe: <code>{VIEWER_ORIGIN}/embed.html?token={token}&amp;embed=1&amp;locale=en-US</code> —
+    the token is created by the host backend via <code>POST /api/v1/task/{task_id}/share</code> (idempotent with
+    sliding expiry); an existing share token can also be embedded directly (it is an anonymous credential).
+    The host iframe must carry <code>allow="fullscreen"</code> for the in-viewer fullscreen button to work.
+    Slim down the UI on demand: <code>hide_meta=1</code> (meta bar), <code>hide_toolbar=1</code> (whole toolbar),
+    <code>hide_tools=fullscreen,measure,…</code> (blacklist individual tools; keys: material/clay/heatmap/wireframe/edges/section/measure/meshes/ortho/view/reset/settings/screenshot/fullscreen).
+    Thumbnail: <code>GET /api/v1/task/{task_id}/thumbnail</code> (PNG).
+    In production the embed GLB is served from a CDN edge cache (instant repeat previews); this demo talks straight to the API.
+  </p>
+</div>
+
+<!-- Dialog: iframe loading the share preview page (white-label embed form) -->
+<div id="overlay">
+  <div id="dialog">
+    <div class="bar">
+      <strong id="dlgTitle">—</strong>
+      <span id="dlgSub" style="color:#94a3b8;font-size:12px;"></span>
+      <span class="spacer"></span>
+      <button id="dlgClose">Close (Esc)</button>
+    </div>
+    <div id="frames">
+      <div id="poster"><img alt="Model thumbnail" /><div class="note">Loading 3D preview — switching to the interactive view…</div></div>
+      <!-- iframe pool: one iframe per model, kept inside this container (only display is
+           toggled, nodes are never moved — moving an iframe forces a browser reload),
+           so load state and the WebGL context survive dialog close -->
+    </div>
+  </div>
+</div>
+
+<script>
+  // Order/model data is loaded dynamically from the API key's own task list
+  // (GET /api/v1/tasks) — no hardcoded IDs, works with any valid key.
+  // In a real integration the host backend would have stored task_ids when
+  // uploading models for parsing, and would fetch share tokens via
+  // POST /task/{id}/share (see createShare below).
+  let ORDERS = [];
+
+  const grid = document.getElementById("grid");
+  // Thumbnail placeholder (e.g. a cross-key task returns 404 — the card stays clickable for preview)
+  const PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220"><rect width="220" height="220" fill="#0b1020"/><text x="110" y="104" font-size="52" text-anchor="middle">📦</text><text x="110" y="152" font-size="13" fill="#64748b" text-anchor="middle">thumbnail unavailable</text></svg>`,
+  );
+
+  // Filenames are user-controlled — always escape before inserting into HTML
+  const esc = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+  function renderGrid() {
+    if (!ORDERS.length) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">No parsed models yet for this API key.<br />Upload one on the <a href="/">Upload &amp; Parse</a> page, then come back — cards appear here automatically.</div>`;
+      return;
+    }
+    grid.innerHTML = ORDERS.map((o, i) => `
+      <div class="card" data-i="${i}" title="Click to preview in 3D">
+        <img class="thumb" src="/api/v1/task/${o.taskId}/thumbnail" onerror="this.onerror=null;this.src='${PLACEHOLDER}'" alt="${esc(o.name)} thumbnail" loading="lazy" />
+        <div class="name">${esc(o.name)}</div>
+        <div class="meta">${o.material} · ${o.date}</div>
+        <div class="open-tip">🔍 Click to preview in 3D</div>
+      </div>`).join("");
+  }
+
+  async function loadOrders() {
+    try {
+      const resp = await fetch("/api/v1/tasks?page=1&page_size=24&status=success");
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      ORDERS = (data.items || [])
+        .filter((t) => t.has_thumb || t.has_glb)
+        .slice(0, 12)
+        .map((t) => ({
+          id: t.task_id,
+          taskId: t.task_id,
+          name: t.filename,
+          material: [t.process, t.material].filter(Boolean).join(" · ").toUpperCase() || "GENERIC",
+          date: (t.created_at || "").slice(0, 10),
+          locale: "en-US",
+        }));
+    } catch (e) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">Failed to load the task list: ${e.message}</div>`;
+      return;
+    }
+    renderGrid();
+    // Background preloading starts once the grid is known (host onload + idle)
+    const start = () => ORDERS.slice(0, 2).forEach((o) => queuePreload(o));
+    if ("requestIdleCallback" in window) requestIdleCallback(start, { timeout: 3000 });
+    else setTimeout(start, 1200);
+  }
+
+  const overlay = document.getElementById("overlay");
+  const framesBox = document.getElementById("frames");
+
+  /* ---------- Dynamic share tokens: POST /task/{id}/share (idempotent, sliding expiry) ----------
+     The backend keeps the token for a given taskId stable (existing shares are renewed, not
+     recreated); the host caches the Promise per taskId so multiple orders sharing one file
+     only trigger a single request. Failures are not cached and can be retried. */
+  const tokenCache = new Map(); // taskId -> Promise<token>
+  function createShare(order) {
+    if (!tokenCache.has(order.taskId)) {
+      tokenCache.set(
+        order.taskId,
+        fetch(`/api/v1/task/${order.taskId}/share`, { method: "POST" })
+          .then((r) => {
+            if (!r.ok) throw new Error(`share creation failed, HTTP ${r.status}`);
+            return r.json();
+          })
+          .then((d) => d.token),
+      );
+    }
+    return tokenCache.get(order.taskId);
+  }
+
+  // Viewer host origin: injected by the demo server via /config.json (.env VIEWER_ORIGIN).
+  // Production value is https://ratiocad.com (embed GLB is CDN edge-cached → instant repeats).
+  // Preloading starts after host load + idle, so the config is guaranteed to be ready.
+  let VIEWER_ORIGIN = "https://ratiocad.com";
+  fetch("/config.json")
+    .then((r) => r.json())
+    .then((c) => { VIEWER_ORIGIN = (c.viewerOrigin || VIEWER_ORIGIN).replace(/\/$/, ""); });
+
+  function previewSrc(order, token) {
+    // Dialog form: lightweight embed entry (/embed.html — no site chrome, opens seconds
+    // faster than the share page); hide the meta bar (the dialog title already shows the
+    // filename), keep the toolbar; language is chosen by the host.
+    // The token is the share credential (returned by the share creation endpoint).
+    const params = new URLSearchParams({
+      embed: "1", hide_meta: "1", token, locale: order.locale,
+    });
+    return `${VIEWER_ORIGIN}/embed.html?${params}`;
+  }
+
+  /* ---------- Load optimizations: iframe pool + serial preload queue + LRU + poster ----------
+     - iframe pool: one iframe per order, kept in #frames (display toggling only).
+       Key pitfall: moving an iframe node (re-parenting) forces the browser to reload it,
+       so nodes are never moved; display:none iframes stay alive — reopening is instant.
+     - Serial preload queue: only one background iframe fetches resources at a time (a host
+       page with many files/orders never fights over bandwidth; preloading starts after
+       host load + idle so the first paint is unaffected).
+     - LRU cap: browsers allow ~8-16 WebGL contexts; beyond MAX_FRAMES the least recently
+       used iframe is evicted (removing the node releases its context).
+     - Poster: the thumbnail shows large until the 3D is ready (perceived load <0.3s);
+       the ready signal is the iframe load event (app mounted). */
+  const MAX_FRAMES = 4; // WebGL context protection
+  const pool = new Map(); // orderId -> { iframe }
+
+  const posterBox = document.getElementById("poster");
+  const posterImg = posterBox.querySelector("img");
+  // Cross-key thumbnail 404: hide the large image, keep the note (the preview iframe is unaffected)
+  posterImg.addEventListener("error", () => { posterImg.style.visibility = "hidden"; });
+
+  function evictLRU() {
+    if (pool.size < MAX_FRAMES) return;
+    // Map preserves insertion order: evict the least recently used (skip the visible one)
+    for (const [id, entry] of pool) {
+      if (entry.iframe.style.display !== "none" || id === activeOrderId) continue;
+      entry.iframe.remove(); // removing the node releases the WebGL context
+      pool.delete(id);
+      return;
+    }
+  }
+
+  async function getFrame(order) {
+    let entry = pool.get(order.id);
+    if (!entry) {
+      // A share token already held by the host can be embedded directly (anonymous
+      // credential); otherwise create one via the share endpoint (idempotent)
+      let token;
+      try {
+        token = await createShare(order); // idempotent + cached, one request per taskId
+      } catch (e) {
+        console.error("share creation failed:", e);
+        return null; // the caller (dialog) shows the error
+      }
+      evictLRU();
+      const f = document.createElement("iframe");
+      f.title = `${order.name} 3D preview`;
+      f.src = previewSrc(order, token);
+      // Key: fullscreen inside the iframe must be explicitly granted by the host
+      // (Feature Policy), otherwise the in-viewer fullscreen click is silently denied
+      f.allow = "fullscreen";
+      f.style.display = "none";
+      // Ready-signal fallback: viewer:ready (model truly rendered) collapses the poster
+      // via the postMessage listener; iframe load (app mount only) is a 6s safety net
+      f.addEventListener("load", () => {
+        setTimeout(() => {
+          if (f.style.display !== "none") posterBox.classList.add("hide");
+        }, 6000);
+      });
+      framesBox.appendChild(f);
+      entry = { iframe: f };
+      pool.set(order.id, entry);
+    }
+    return entry.iframe;
+  }
+
+  // GlbViewer model events (notifyReady form): match the event source back to its iframe.
+  // ready = model rendered, mark ready and collapse the poster; error = model failed to
+  // load — also collapse the poster to reveal the in-iframe error state (no 6s wait).
+  window.addEventListener("message", (e) => {
+    if (e.origin !== VIEWER_ORIGIN) return;
+    if (!e.data || (e.data.type !== "viewer:ready" && e.data.type !== "viewer:error")) return;
+    for (const [, entry] of pool) {
+      if (entry.iframe.contentWindow !== e.source) continue;
+      if (e.data.type === "viewer:ready") entry.iframe.dataset.ready = "1";
+      if (entry.iframe.style.display !== "none") posterBox.classList.add("hide");
+    }
+  });
+
+  /* Serial preload queue: one iframe at a time, 400ms apart, so preloads never compete
+     with the host page or thumbnails; hovered orders jump the queue. */
+  const preloadQueue = [];
+  let preloadTimer = null;
+  function queuePreload(order, priority) {
+    if (pool.has(order.id) || preloadQueue.some((o) => o.id === order.id)) return;
+    if (priority) preloadQueue.unshift(order);
+    else preloadQueue.push(order);
+    if (!preloadTimer) drainPreload();
+  }
+  async function drainPreload() {
+    const next = preloadQueue.shift();
+    if (!next) { preloadTimer = null; return; }
+    await getFrame(next); // failures don't enter the pool; a later click can retry
+    preloadTimer = setTimeout(drainPreload, 400);
+  }
+
+  const posterNote = posterBox.querySelector(".note");
+  let activeOrderId = null;
+  async function openDialog(order) {
+    document.getElementById("dlgTitle").textContent = order.name;
+    document.getElementById("dlgSub").textContent = `${order.material} · ${order.date}`;
+    activeOrderId = order.id;
+    // Poster: show the thumbnail large until the 3D is ready (skipped if preloaded)
+    posterImg.style.visibility = "visible"; // reset a possible 404-hidden state from last time
+    posterImg.src = `/api/v1/task/${order.taskId}/thumbnail`;
+    posterNote.textContent = "Loading 3D preview — switching to the interactive view…";
+    posterBox.classList.remove("hide");
+    overlay.classList.add("open");
+    const f = await getFrame(order); // first preview creates a share first (milliseconds, usually imperceptible)
+    if (!f) {
+      posterNote.textContent = "Preview failed to load: share creation error — please click the thumbnail again to retry.";
+      return;
+    }
+    if (activeOrderId !== order.id) return; // the user switched orders while waiting
+    for (const el of framesBox.children) el.style.display = "none"; // hide all first
+    f.style.display = "block"; // display only — src is never touched
+    posterBox.classList.toggle("hide", f.dataset.ready === "1");
+  }
+
+  function closeDialog() {
+    overlay.classList.remove("open");
+    posterBox.classList.remove("hide");
+    // iframes are not destroyed: load state persists, reopening the same model is instant
+  }
+
+  grid.addEventListener("click", (e) => {
+    const card = e.target.closest(".card");
+    if (card) openDialog(ORDERS[Number(card.dataset.i)]);
+  });
+  // Hover preloading: jump the serial queue
+  grid.addEventListener("mouseover", (e) => {
+    const card = e.target.closest(".card");
+    if (card) queuePreload(ORDERS[Number(card.dataset.i)], true);
+  });
+  document.getElementById("dlgClose").onclick = closeDialog;
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) closeDialog(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDialog(); });
+
+  loadOrders();
+</script>
+</body>
+</html>

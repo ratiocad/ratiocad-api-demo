@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RatioCAD API Demo — 3D File Upload · Real-time Progress · Preview</title>
+<style>
+  :root { --brand: #2563eb; --bg: #f5f7fa; --card: #fff; --line: #e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: #1f2937; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { color: #6b7280; font-size: 13px; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px; display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .card h2 { font-size: 15px; margin: 0 0 14px; }
+  label { display: block; font-size: 13px; color: #4b5563; margin: 12px 0 6px; }
+  select, input[type="text"] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+  #drop { border: 2px dashed #c7d2fe; border-radius: 10px; padding: 28px 12px; text-align: center; color: #6b7280; font-size: 13px; cursor: pointer; margin-top: 12px; transition: .2s; }
+  #drop.hover { border-color: var(--brand); background: #eff6ff; }
+  #drop strong { color: var(--brand); }
+  button { width: 100%; margin-top: 16px; padding: 10px; background: var(--brand); color: #fff; border: 0; border-radius: 8px; font-size: 15px; cursor: pointer; }
+  button:disabled { background: #93c5fd; cursor: not-allowed; }
+  .status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; }
+  .status.info { display: block; background: #eff6ff; color: #1d4ed8; }
+  .status.ok { display: block; background: #ecfdf5; color: #047857; }
+  .status.err { display: block; background: #fef2f2; color: #b91c1c; white-space: pre-wrap; }
+  /* Live progress cards (GET /task/{id}/progress, polled every 1s) */
+  .ptask { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .ptask .pt-head { display: flex; justify-content: space-between; gap: 8px; }
+  .ptask .pt-head b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptask .pt-id { color: #9ca3af; font-size: 12px; flex: 0 0 auto; font-family: Consolas, monospace; }
+  .ptask .bar { height: 6px; background: #e5e7eb; border-radius: 999px; margin: 8px 0 6px; overflow: hidden; }
+  .ptask .bar > i { display: block; height: 100%; width: 2%; background: var(--brand); border-radius: 999px; transition: width .4s; }
+  .ptask .meta { display: flex; justify-content: space-between; gap: 8px; color: #6b7280; font-size: 12px; }
+  .ptask .pt-stage { color: var(--brand); font-weight: 600; flex: 0 0 auto; }
+  .ptask .pt-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptask .pt-eta { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+  .ptask.done { border-color: #a7f3d0; background: #ecfdf5; }
+  .ptask.done .pt-stage { color: #047857; }
+  .ptask.done .bar > i { background: #10b981; }
+  .ptask.fail { border-color: #fecaca; background: #fef2f2; }
+  .ptask.fail .pt-stage { color: #b91c1c; }
+  .ptask.fail .bar > i { background: #ef4444; }
+  #viewer { width: 100%; height: 480px; border-radius: 10px; background: #f1f5f9; position: relative; overflow: hidden; }
+  #viewer iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #viewer .tip { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9ca3af; font-size: 13px; padding: 0 24px; text-align: center; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  #thumb { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+  th { color: #6b7280; font-weight: 500; }
+  #json { margin-top: 14px; font-size: 12px; }
+  #json pre { background: #0b1020; color: #d1e3ff; padding: 12px; border-radius: 8px; overflow: auto; max-height: 240px; }
+  .checks .pass { color: #059669; } .checks .warning { color: #d97706; } .checks .error { color: #dc2626; } .checks .info { color: #2563eb; }
+  details summary { cursor: pointer; color: #4b5563; font-size: 13px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>RatioCAD API Demo</h1>
+  <span>Simulates a 3D-printing quoting app: upload a CAD file → real-time progress → thumbnail / geometry results / interactive 3D preview</span>
+  <nav style="margin-top:8px;font-size:12px;">
+    <a href="/" style="color:#2563eb;text-decoration:none;margin-right:14px;">Upload &amp; Parse (this page)</a>
+    <a href="/embed.html" style="color:#2563eb;text-decoration:none;margin-right:14px;">iframe Embed Config</a>
+    <a href="/gallery.html" style="color:#2563eb;text-decoration:none;">Thumbnail Gallery</a>
+    <a href="https://ratiocad.com" target="_blank" rel="noopener" style="color:#6b7280;text-decoration:none;">ratiocad.com ↗</a>
+  </nav>
+</header>
+
+<main>
+  <!-- Left: upload form -->
+  <section class="card">
+    <h2>1. Upload a 3D file</h2>
+    <label>Manufacturing process (<code>process</code> — selects the DFM rule set; <code>generic</code> runs universal checks only)</label>
+    <select id="process">
+      <option value="generic" selected>generic (universal checks, fastest)</option>
+      <option value="fdm">fdm (FDM 3D printing)</option>
+      <option value="sla">sla (SLA resin)</option>
+      <option value="sls">sls (SLS laser sintering)</option>
+      <option value="cnc">cnc</option>
+      <option value="injection">injection (injection molding)</option>
+      <option value="sheet_metal">sheet_metal</option>
+    </select>
+    <label>Material (<code>material</code>, optional; must be compatible with the process — see <code>GET /api/v1/rules</code>)</label>
+    <input type="text" id="material" placeholder="e.g. pla / aluminum (empty = unspecified)" />
+    <div id="drop">
+      Click to choose or drop a 3D file here<br />
+      <strong>STEP / IGES / STL / 3MF / OBJ / PLY / GLB</strong>
+    </div>
+    <input type="file" id="file" accept=".st,.stp,.step,.igs,.iges,.stl,.3mf,.obj,.ply,.glb" hidden />
+    <div id="fileInfo" style="margin-top:10px;font-size:13px;color:#374151;"></div>
+    <button id="uploadBtn" disabled>Upload &amp; Analyze</button>
+    <div id="status" class="status"></div>
+    <!-- Live progress for active tasks: submit several files back-to-back, each tracked independently -->
+    <div id="tasks"></div>
+  </section>
+
+  <!-- Right: results -->
+  <section>
+    <div class="card" style="padding:12px;">
+      <div id="viewer"><div class="tip">Once parsing succeeds, the unified 3D preview loads here (RatioCAD embed view — orbit, measure, section, screenshot)</div></div>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <h2>2. Thumbnail (thumbnail endpoint, PNG)</h2>
+        <img id="thumb" alt="Model thumbnail" />
+      </div>
+      <div class="card">
+        <h2>3. Parse results (geometry measurements)</h2>
+        <table id="metrics"><tbody></tbody></table>
+        <div id="checks" class="checks"></div>
+      </div>
+    </div>
+    <div class="card" id="json" style="display:none;">
+      <details><summary>Raw JSON response (GET /api/v1/task/{task_id})</summary><pre id="jsonBody"></pre></details>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const status = $("status");
+let file = null;
+
+// Preview iframe origin: injected by the demo server via /config.json (.env VIEWER_ORIGIN).
+// Point it at https://ratiocad.com in production — the embed GLB is edge-cached by the
+// CDN, so repeat previews of the same token open instantly.
+const VIEWER_ORIGIN = await fetch("/config.json")
+  .then((r) => r.json())
+  .then((c) => c.viewerOrigin)
+  .catch(() => "https://ratiocad.com");
+
+// ---- File picking / drag & drop ----
+const drop = $("drop"), fileInput = $("file");
+drop.onclick = () => fileInput.click();
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("hover"); };
+drop.ondragleave = () => drop.classList.remove("hover");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("hover"); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); };
+fileInput.onchange = () => fileInput.files[0] && setFile(fileInput.files[0]);
+
+function setFile(f) {
+  file = f;
+  $("fileInfo").textContent = `Selected: ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} MB)`;
+  $("uploadBtn").disabled = false;
+}
+
+function setStatus(kind, text) { status.className = "status " + kind; status.textContent = text; }
+
+// Filenames are user-controlled — always escape before inserting into HTML
+const esc = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+// ---- Upload: POST /api/v1/upload?process=xx&with_glb=true ----
+// Fire-and-forget: the button unlocks as soon as the submit succeeds, so several
+// files can be uploaded back-to-back and parsed in parallel.
+$("uploadBtn").onclick = async () => {
+  if (!file) return;
+  const f = file;
+  $("uploadBtn").disabled = true;
+  setStatus("info", "Uploading…");
+  try {
+    const fd = new FormData();
+    fd.append("file", f);
+    const qs = new URLSearchParams({ process: $("process").value, with_glb: "true" });
+    const material = $("material").value.trim();
+    if (material) qs.set("material", material);
+    const resp = await fetch(`/api/v1/upload?${qs}`, { method: "POST", body: fd });
+    const data = await resp.json();
+    if (!resp.ok) {
+      const detail = data.detail?.message || data.detail?.code || JSON.stringify(data.detail) || resp.statusText;
+      throw new Error(`HTTP ${resp.status}: ${detail}`);
+    }
+    addTaskRow(data.task_id, f.name);
+    setStatus("info", `Submitted (task_id=${data.task_id}) — tracking live progress. You can upload the next file right away.`);
+  } catch (e) {
+    setStatus("err", "Upload failed:\n" + e.message);
+  } finally {
+    $("uploadBtn").disabled = false;
+  }
+};
+
+// ---- Live progress tracking (lightweight endpoint, 1s polling recommended) ----
+// GET /api/v1/task/{id}/progress → {status, done, progress, stage, message, eta_seconds}
+// Stage codes: queued → started → file_ready → geometry_load → tessellate →
+//              glb_export → dfm_check → thickness_map → thumbnail → done
+// Stop polling once done=true, then fetch the full result via GET /task (progress=100).
+const STAGE_LABELS = {
+  queued: "Queued", started: "Accepted", file_ready: "File ready",
+  geometry_load: "Loading geometry", tessellate: "Meshing", glb_export: "Exporting GLB",
+  dfm_check: "DFM check", thickness_map: "Thickness map", thumbnail: "Thumbnail", done: "Done",
+};
+
+const activeTasks = new Map(); // taskId -> { row, busy, fallback, fails }
+
+const tracker = setInterval(() => { for (const id of activeTasks.keys()) trackOne(id); }, 1000);
+
+function addTaskRow(taskId, filename) {
+  const row = document.createElement("div");
+  row.className = "ptask";
+  row.dataset.start = String(Date.now()); // submission time — total duration shown on completion
+  row.innerHTML = `
+    <div class="pt-head"><b>${esc(filename)}</b><span class="pt-id">${esc(taskId.slice(0, 8))}…</span></div>
+    <div class="bar"><i></i></div>
+    <div class="meta"><span class="pt-stage">Queued</span><span class="pt-msg"></span><span class="pt-eta"></span></div>`;
+  $("tasks").prepend(row);
+  activeTasks.set(taskId, { row, busy: false, fallback: false, fails: 0 });
+}
+
+async function trackOne(taskId) {
+  const t = activeTasks.get(taskId);
+  if (!t || t.busy) return; // previous request still in flight (slow network) — skip this tick, never pile up
+  t.busy = true;
+  try {
+    let p = null;
+    if (!t.fallback) {
+      const resp = await fetch(`/api/v1/task/${taskId}/progress`);
+      if (resp.status === 404) {
+        t.fallback = true; // older backend without the lightweight endpoint → poll the full task instead
+      } else if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      } else {
+        p = await resp.json();
+      }
+    }
+    if (t.fallback) {
+      // Non-terminal GET /task responses also carry stage/message/eta_seconds (backward-compatible additions)
+      const resp = await fetch(`/api/v1/task/${taskId}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const d = await resp.json();
+      if (d.status === "success" || d.status === "failed") return finishTask(taskId, d);
+      p = { done: false, progress: d.progress, stage: d.stage, message: d.message, eta_seconds: d.eta_seconds };
+    }
+    if (p.done) {
+      const resp = await fetch(`/api/v1/task/${taskId}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return finishTask(taskId, await resp.json());
+    }
+    renderProgress(t.row, p);
+    t.fails = 0;
+  } catch (e) {
+    // Resilience: a single network hiccup does not abort tracking; give up after 5 consecutive failures
+    if (++t.fails >= 5) finishTask(taskId, { status: "failed", error: `Progress polling failed: ${e.message}` });
+  } finally {
+    t.busy = false;
+  }
+}
+
+function renderProgress(row, p) {
+  row.querySelector(".bar > i").style.width = `${Math.min(100, p.progress ?? 0)}%`;
+  row.querySelector(".pt-stage").textContent = STAGE_LABELS[p.stage] || p.stage || "Processing";
+  row.querySelector(".pt-msg").textContent = p.message || "";
+  row.querySelector(".pt-eta").textContent = p.eta_seconds != null ? `~${p.eta_seconds}s left` : "";
+}
+
+function finishTask(taskId, data) {
+  const t = activeTasks.get(taskId);
+  if (!t) return;
+  activeTasks.delete(taskId);
+  const elapsed = t.row.dataset.start ? ` · ${((Date.now() - Number(t.row.dataset.start)) / 1000).toFixed(1)}s total` : "";
+  if (data.status === "success") {
+    t.row.classList.add("done");
+    t.row.querySelector(".pt-stage").textContent = "Done ✅" + elapsed;
+    t.row.querySelector(".pt-msg").textContent = "";
+    t.row.querySelector(".pt-eta").textContent = "";
+    t.row.querySelector(".bar > i").style.width = "100%";
+    setStatus("ok", `Parsing finished ✅ (task_id=${taskId})`);
+    renderResult(taskId, data);
+  } else {
+    t.row.classList.add("fail");
+    t.row.querySelector(".pt-stage").textContent = "Failed";
+    t.row.querySelector(".pt-msg").textContent = data.error || data.msg || "unknown";
+    setStatus("err", `Parsing failed (${taskId.slice(0, 8)}…): ${data.error || data.msg || "unknown"}`);
+  }
+}
+
+// ---- Result rendering ----
+function renderResult(taskId, data) {
+  // 1. Thumbnail (proxied through the demo server, which injects X-API-Key)
+  const thumb = $("thumb");
+  thumb.src = `/api/v1/task/${taskId}/thumbnail`;
+  thumb.style.display = "block";
+
+  // 2. Geometry metrics (actual schema: result.general.{volume,unit,surface_area,size_x..z,triangle_count,watertight,...})
+  const g = data.result?.general || {};
+  const unit = g.unit === "mm" ? "mm³" : `${g.unit || "mm"}³`;
+  const rows = [
+    ["Volume", g.volume != null ? `${g.volume} ${unit}` : "—"],
+    ["Bounding box", g.size_x != null ? `${g.size_x} × ${g.size_y} × ${g.size_z} mm` : "—"],
+    ["Surface area", g.surface_area != null ? `${g.surface_area} mm²` : "—"],
+    ["Triangles", g.triangle_count ?? "—"],
+    ["Watertight", g.watertight ? "✅ watertight" : "⚠️ not watertight (mesh has holes)"],
+    ["Task ID", taskId],
+  ];
+  const p3 = data.result?.printing_3d || {};
+  if (p3.support_area != null) {
+    rows.push(["Flat bottom area (support reference)", `${p3.bottom_flat_area} mm²`]);
+  }
+  $("metrics").querySelector("tbody").innerHTML =
+    rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("");
+
+  // 3. DFM check summary (rule_key is the stable English identifier — localized
+  //    names/messages come from the backend and may be in Chinese)
+  const dfm = data.result?.dfm;
+  const checks = dfm?.checks || [];
+  if (checks.length) {
+    const s = dfm.summary || {};
+    const head = `<p style="font-size:13px;margin:10px 0 4px;">DFM (${dfm.process}): overall=<b>${s.overall}</b> · error ${s.error || 0} / warning ${s.warning || 0} / info ${s.info || 0} / pass ${s.pass || 0}</p>`;
+    $("checks").innerHTML = head + checks.slice(0, 10).map((c) => {
+      const name = (c.rule_key || "").replaceAll("_", " ") || c.name_zh;
+      return `<div title="${(c.message || "").replaceAll('"', "&quot;")}"><span class="${c.status}">●</span> ${name}</div>`;
+    }).join("");
+  } else {
+    $("checks").innerHTML = "<p style='font-size:12px;color:#6b7280;'>No DFM details for this process.</p>";
+  }
+
+  // 4. Raw JSON
+  $("json").style.display = "block";
+  $("jsonBody").textContent = JSON.stringify(data, null, 2);
+
+  // 5. Unified 3D preview (RatioCAD embed iframe)
+  loadViewer(taskId);
+}
+
+// ---- Unified preview: POST /task/{id}/share bridges to the anonymous embed line,
+// then an iframe loads the lightweight preview page (full GlbViewer toolset).
+// The host origin comes from .env VIEWER_ORIGIN; in production the embed GLB is
+// CDN edge-cached, so repeat previews of the same token open instantly.
+let shareToken = null;
+
+async function loadViewer(taskId) {
+  const el = $("viewer");
+  try {
+    const resp = await fetch(`/api/v1/task/${taskId}/share`, { method: "POST" });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${JSON.stringify(data.detail || data)}`);
+    // Idempotent: the share token for a task stays stable (sliding expiry), safe to reuse
+    shareToken = data.token;
+    const params = new URLSearchParams({ token: shareToken, embed: "1", locale: "en-US" });
+    el.querySelector(".tip")?.remove();
+    let frame = el.querySelector("iframe");
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.title = "3D preview";
+      frame.allow = "fullscreen";
+      el.appendChild(frame);
+    }
+    frame.src = `${VIEWER_ORIGIN}/embed.html?${params}`;
+  } catch (e) {
+    setStatus("err", "Failed to load the unified preview (share creation or iframe error):\n" + e.message);
+  }
+}
+</script>
+</body>
+</html>

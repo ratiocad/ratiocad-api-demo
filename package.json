@@ -1,0 +1,60 @@
+{
+  "name": "ratiocad-api-demo",
+  "version": "1.0.0",
+  "description": "RatioCAD API integration demo — upload & parse CAD models (STEP/IGES/STL/3MF/OBJ/PLY/GLB), run DFM (design-for-manufacturability) checks, get thumbnails, and embed an interactive 3D viewer on any website",
+  "license": "MIT",
+  "author": "RatioCAD",
+  "homepage": "https://ratiocad.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RatioCAD/ratiocad-api-demo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RatioCAD/ratiocad-api-demo/issues",
+    "email": "info@ratiocad.com"
+  },
+  "keywords": [
+    "cad",
+    "cad-api",
+    "cad-parser",
+    "cad-viewer",
+    "dfm",
+    "dfm-check",
+    "design-for-manufacturing",
+    "design-for-manufacturability",
+    "manufacturability",
+    "3d",
+    "3d-viewer",
+    "3d-preview",
+    "3d-file-upload",
+    "step",
+    "iges",
+    "stl",
+    "3mf",
+    "obj",
+    "ply",
+    "glb",
+    "gltf",
+    "threejs",
+    "webgl",
+    "geometry",
+    "mesh",
+    "watertight",
+    "manufacturing",
+    "3d-printing",
+    "additive-manufacturing",
+    "cnc",
+    "injection-molding",
+    "sheet-metal",
+    "thumbnail",
+    "api-demo",
+    "api-integration"
+  ],
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

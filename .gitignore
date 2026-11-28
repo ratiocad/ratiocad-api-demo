@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Dependencies (none required, but in case someone adds some)
+node_modules/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local temp files
+.screenshots/
