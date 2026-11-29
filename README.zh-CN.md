@@ -8,6 +8,18 @@
 
 支持格式：**STEP (.stp/.step) · IGES (.igs/.iges) · STL · 3MF · OBJ · PLY · GLB/glTF**
 
+## 效果预览
+
+| 上传与解析（实时进度 + 3D 预览） | 缩略图画廊 |
+|---|---|
+| ![上传与解析](docs/screenshots/upload-result.png) | ![缩略图画廊](docs/screenshots/gallery.png) |
+| **解析结果**（几何指标 + DFM 检测） | **画廊预览弹窗**（可交互 3D） |
+| ![解析结果](docs/screenshots/dfm-detail.png) | ![画廊预览弹窗](docs/screenshots/gallery-preview.png) |
+
+**iframe 嵌入配置**（URL 参数 + locale + 实时预览）：
+
+![iframe 嵌入配置](docs/screenshots/embed.png)
+
 ## 功能特性
 
 | 能力 | 说明 |

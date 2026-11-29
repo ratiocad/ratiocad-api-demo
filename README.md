@@ -8,6 +8,18 @@ A zero-dependency integration demo for the [RatioCAD](https://ratiocad.com) API 
 
 Supported formats: **STEP (.stp/.step) · IGES (.igs/.iges) · STL · 3MF · OBJ · PLY · GLB/glTF**
 
+## Screenshots
+
+| Upload & parse (live progress + 3D viewer) | Thumbnail gallery |
+|---|---|
+| ![Upload and parse](docs/screenshots/upload-result.png) | ![Thumbnail gallery](docs/screenshots/gallery.png) |
+| **Parse results** (geometry metrics + DFM checks) | **Gallery preview dialog** (interactive 3D) |
+| ![Parse results](docs/screenshots/dfm-detail.png) | ![Gallery preview dialog](docs/screenshots/gallery-preview.png) |
+
+**iframe embed configuration** (URL params + locale + live preview):
+
+![iframe embed configuration](docs/screenshots/embed.png)
+
 ## Features
 
 | Capability | Details |
