@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="Free online demo of the RatioCAD Slice API: upload an STL or 3MF model and instantly estimate FDM 3D print weight (shell + infill + support x material density) for weight-based quoting. No signup required." />
+<meta name="keywords" content="RatioCAD, slice API, slicing API, 3D printing API, FDM slice estimate, print weight estimator, STL weight calculator, 3MF slicing, weight-based quoting, print cost estimate, 3D model upload API, STL file parser, 3D print quoting, additive manufacturing API, 3D model API" />
+<title>RatioCAD API Demo — FDM Slice Estimate (weight for quoting)</title>
+<style>
+  :root { --brand: #2563eb; --bg: #f5f7fa; --card: #fff; --line: #e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: #1f2937; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { color: #6b7280; font-size: 13px; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px; display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .card h2 { font-size: 15px; margin: 0 0 14px; }
+  label { display: block; font-size: 13px; color: #4b5563; margin: 12px 0 6px; }
+  select, input[type="text"], input[type="number"] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  #drop { border: 2px dashed #c7d2fe; border-radius: 10px; padding: 24px 12px; text-align: center; color: #6b7280; font-size: 13px; cursor: pointer; margin-top: 12px; transition: .2s; }
+  #drop.hover { border-color: var(--brand); background: #eff6ff; }
+  #drop strong { color: var(--brand); }
+  #sample { margin-top: 8px; text-align: center; font-size: 12px; }
+  #sample a { color: #2563eb; cursor: pointer; }
+  button { width: 100%; margin-top: 16px; padding: 10px; background: var(--brand); color: #fff; border: 0; border-radius: 8px; font-size: 15px; cursor: pointer; }
+  button:disabled { background: #93c5fd; cursor: not-allowed; }
+  button.secondary { background: #6366f1; }
+  .status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; }
+  .status.info { display: block; background: #eff6ff; color: #1d4ed8; }
+  .status.ok { display: block; background: #ecfdf5; color: #047857; }
+  .status.err { display: block; background: #fef2f2; color: #b91c1c; white-space: pre-wrap; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #93c5fd; border-top-color: #1d4ed8; border-radius: 50%; animation: r .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  #bigweight { text-align: center; margin: 4px 0 14px; }
+  #bigweight .n { font-size: 42px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
+  #bigweight .u { font-size: 16px; color: #6b7280; margin-left: 4px; }
+  #bigweight .sub { font-size: 13px; color: #6b7280; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+  th { color: #6b7280; font-weight: 500; white-space: nowrap; }
+  td.n { font-variant-numeric: tabular-nums; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; font-weight: 600; }
+  .badge.ok { background: #ecfdf5; color: #047857; }
+  .badge.reuse { background: #eef2ff; color: #4338ca; }
+  .badge.cached { background: #fefce8; color: #a16207; }
+  .hint { font-size: 12px; color: #9ca3af; margin-top: 10px; line-height: 1.6; }
+  #json { margin-top: 14px; font-size: 12px; }
+  #json pre { background: #0b1020; color: #d1e3ff; padding: 12px; border-radius: 8px; overflow: auto; max-height: 240px; }
+  details summary { cursor: pointer; color: #4b5563; font-size: 13px; }
+  .err-text { color: #b91c1c; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>RatioCAD API Demo — Slice Estimate</h1>
+  <span>POST /api/v1/slice → FDM print weight estimation (shell + infill + support × material density) for weight-based quoting · seconds, not real slicing</span>
+  <nav style="margin-top:8px;font-size:12px;">
+    <a href="/" style="color:#2563eb;text-decoration:none;margin-right:14px;">Upload &amp; Parse</a>
+    <a href="/slice.html" style="color:#2563eb;text-decoration:none;margin-right:14px;font-weight:600;">Slice Estimate</a>
+    <a href="/embed.html" style="color:#2563eb;text-decoration:none;margin-right:14px;">iframe Embed Config</a>
+    <a href="/gallery.html" style="color:#2563eb;text-decoration:none;">Thumbnail Gallery</a>
+    <a href="https://ratiocad.com" target="_blank" rel="noopener" style="color:#6b7280;text-decoration:none;">ratiocad.com ↗</a>
+  </nav>
+</header>
+
+<main>
+  <!-- Left: file + slicing parameters -->
+  <section class="card">
+    <h2>1. File &amp; print parameters</h2>
+    <label>Material (<code>material</code> — density lookup: pla / abs / petg / tpu / pa / pc)</label>
+    <select id="material">
+      <option value="pla" selected>PLA (1.24 g/cm³)</option>
+      <option value="abs">ABS (1.05 g/cm³)</option>
+      <option value="petg">PETG (1.27 g/cm³)</option>
+      <option value="tpu">TPU (1.21 g/cm³)</option>
+      <option value="pa">PA / Nylon (1.14 g/cm³)</option>
+      <option value="pc">PC (1.20 g/cm³)</option>
+    </select>
+    <div class="grid2">
+      <div>
+        <label>Infill (% — 0–100, mapped to the selected pattern)</label>
+        <input type="number" id="infill" value="15" min="0" max="100" step="1" />
+      </div>
+      <div>
+        <label>Layer height (mm)</label>
+        <input type="number" id="layerHeight" value="0.2" min="0.05" max="1.0" step="0.05" />
+      </div>
+      <div>
+        <label>Wall loops</label>
+        <input type="number" id="walls" value="2" min="1" max="10" step="1" />
+      </div>
+      <div>
+        <label>Top / bottom layers</label>
+        <input type="number" id="tbLayers" value="5" min="1" max="20" step="1" />
+      </div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:14px;">
+      <input type="checkbox" id="support" style="width:auto;" /> Generate support structures
+    </label>
+    <div id="drop">
+      Click to choose or drop a model here<br />
+      <strong>STL / STEP / IGES / 3MF / OBJ / PLY / GLB</strong>
+    </div>
+    <input type="file" id="file" accept=".stl,.st,.stp,.step,.igs,.iges,.3mf,.obj,.ply,.glb" hidden />
+    <div id="sample">No file at hand? <a id="useSample">use the built-in 20 mm cube</a></div>
+    <div id="fileInfo" style="margin-top:10px;font-size:13px;color:#374151;"></div>
+    <button id="estimateBtn" disabled>Estimate weight</button>
+    <div id="status" class="status"></div>
+    <div class="hint">
+      Each estimate deducts API credits per call (cache hits are free).
+      Re-runs below demonstrate the <code>file_hash</code> reuse contract:
+      same hash + same params → cached result, no charge; same hash + new
+      params → no re-upload, recalculated. Failed estimates are auto-refunded.
+    </div>
+  </section>
+
+  <!-- Right: result -->
+  <section>
+    <div class="card" id="resultCard" style="display:none;">
+      <h2>2. Estimated print weight</h2>
+      <div id="bigweight"></div>
+      <div class="badges" id="badges"></div>
+      <table id="details"><tbody></tbody></table>
+      <div id="errText" class="err-text"></div>
+      <div class="row2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;">
+        <button id="rerunSame" class="secondary" style="margin-top:0;">Re-run · same params (cache hit, free)</button>
+        <button id="rerunNew" class="secondary" style="margin-top:0;">Re-run · apply edited params (file reuse)</button>
+      </div>
+    </div>
+    <div class="card" id="json" style="display:none;margin-top:20px;">
+      <details><summary>Raw JSON response</summary><pre id="jsonBody"></pre></details>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const status = $("status");
+let file = null;
+let lastFileHash = null;   // returned by a successful submit — drives the reuse demo
+let lastParamsKey = null;  // JSON of the params used for the last estimate
+
+// Filenames are user-controlled — always escape before inserting into HTML
+const esc = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+function setStatus(kind, text) { status.className = "status " + kind; status.textContent = text; }
+
+// ---- Built-in sample: a 20 mm cube as ASCII STL, generated on the fly ----
+function cubeStl(s = 20) {
+  const v = [[0,0,0],[s,0,0],[s,s,0],[0,s,0],[0,0,s],[s,0,s],[s,s,s],[0,s,s]];
+  const f = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[2,3,7],[2,7,6],[1,2,6],[1,6,5],[0,4,7],[0,7,3]];
+  let out = "solid cube20\n";
+  for (const [a,b,c] of f) {
+    out += `facet normal 0 0 0\n outer loop\n  vertex ${v[a].join(" ")}\n  vertex ${v[b].join(" ")}\n  vertex ${v[c].join(" ")}\n endloop\nendfacet\n`;
+  }
+  return out + "endsolid cube20\n";
+}
+
+$("useSample").onclick = () => {
+  const f = new File([cubeStl()], "cube-20mm.stl", { type: "model/stl" });
+  setFile(f);
+};
+
+// ---- File picking / drag & drop ----
+const drop = $("drop"), fileInput = $("file");
+drop.onclick = () => fileInput.click();
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("hover"); };
+drop.ondragleave = () => drop.classList.remove("hover");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("hover"); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); };
+fileInput.onchange = () => fileInput.files[0] && setFile(fileInput.files[0]);
+
+function setFile(f) {
+  file = f;
+  $("fileInfo").textContent = `Selected: ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} MB)`;
+  $("estimateBtn").disabled = false;
+  // Compute SHA-256 locally — the file_hash reuse contract is keyed on the raw
+  // file bytes, and holding the key client-side is how real integrations do it
+  lastFileHash = null;
+  f.arrayBuffer()
+    .then((buf) => crypto.subtle.digest("SHA-256", buf))
+    .then((h) => {
+      lastFileHash = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    });
+}
+
+// ---- Params from the form (values are what the API contract expects) ----
+function formParams() {
+  return {
+    material: $("material").value,
+    infill: Number($("infill").value),
+    layer_height: Number($("layerHeight").value),
+    walls: Number($("walls").value),
+    top_bottom_layers: Number($("tbLayers").value),
+    support: $("support").checked,
+  };
+}
+
+// POST /api/v1/slice — multipart form fields (file for the first call, file_hash to reuse)
+async function submitSlice({ reuseParams = false } = {}) {
+  const fd = new FormData();
+  if (!reuseParams && file) fd.append("file", file, file.name);
+  for (const [k, v] of Object.entries(formParams())) fd.append(k, String(v));
+  if (reuseParams && lastFileHash) fd.append("file_hash", lastFileHash);
+  const resp = await fetch("/api/v1/slice", { method: "POST", body: fd });
+  const data = await resp.json();
+  if (!resp.ok) {
+    const detail = data.detail?.message || data.detail?.code || JSON.stringify(data.detail) || resp.statusText;
+    throw new Error(`HTTP ${resp.status}: ${detail}`);
+  }
+  return data;
+}
+
+$("estimateBtn").onclick = () => run({ reuseParams: false });
+$("rerunSame").onclick = () => run({ reuseParams: true, sameParams: true });
+$("rerunNew").onclick = () => run({ reuseParams: true });
+
+async function run({ reuseParams, sameParams = false } = {}) {
+  $("estimateBtn").disabled = true;
+  $("rerunSame").disabled = true;
+  $("rerunNew").disabled = true;
+  const label = sameParams ? "Cache lookup (same params, free)…" : reuseParams ? "Re-estimating with edited params (file reuse, no re-upload)…" : "Uploading & estimating…";
+  setStatus("info", `<span class="spin"></span>${label}`);
+  try {
+    const first = await submitSlice({ reuseParams });
+    if (first.cached) return finish(first, first);
+    lastParamsKey = JSON.stringify(formParams());
+    setStatus("info", `<span class="spin"></span>Estimating (slice_id=${esc(first.slice_id)})… poll GET /api/v1/slice/{id}`);
+    const done = await pollUntilDone(first.slice_id);
+    finish(first, done);
+  } catch (e) {
+    setStatus("err", "Estimate failed:\n" + e.message);
+  } finally {
+    $("estimateBtn").disabled = false;
+    $("rerunSame").disabled = !lastFileHash;
+    $("rerunNew").disabled = !lastFileHash;
+  }
+}
+
+async function pollUntilDone(sliceId) {
+  for (let i = 0; i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const resp = await fetch(`/api/v1/slice/${sliceId}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const d = await resp.json();
+    if (d.status === "success" || d.status === "failed") return d;
+  }
+  throw new Error("Timed out waiting for the estimate (60s). Check slice_id " + sliceId + " later.");
+}
+
+function finish(submit, done) {
+  const r = submit.result || done.result || {};
+  const p = done.params || submit.params || {};
+  const badges = [];
+  if (submit.cached) badges.push(`<span class="badge cached">CACHE HIT · free</span>`);
+  if (submit.file_reused) badges.push(`<span class="badge reuse">FILE REUSED · no re-upload</span>`);
+  $("badges").innerHTML = badges.join("");
+
+  const weight = r.weight_g;
+  $("bigweight").innerHTML = weight != null
+    ? `<span class="n">${weight}</span><span class="u">g</span>
+       <div class="sub">≈ ${r.filament_length_m} m of ${String(r.material).toUpperCase()} filament (${r.density_g_cm3} g/cm³)</div>`
+    : "";
+  $("bigweight").style.display = weight != null ? "block" : "none";
+
+  const b = r.breakdown_mm3 || {};
+  const vol = (x) => (x != null ? `${x.toLocaleString()} mm³` : "—");
+  const rows = [
+    ["Bounding box", (r.size_xyz_mm || []).join(" × ") + " mm"],
+    ["Model volume", vol(r.volume_mm3)],
+    ["Surface area", r.surface_area_mm2 != null ? `${r.surface_area_mm2.toLocaleString()} mm²` : "—"],
+    ["Shell", vol(b.shell)],
+    ["Top / bottom layers", vol(b.top_bottom)],
+    ["Infill", vol(b.infill)],
+    ["Support", vol(b.support)],
+    ["Watertight", r.watertight ? "✅ yes" : "⚠️ no (holes — estimate less accurate)"],
+    ["Estimator", "RatioCAD geometry estimator (±10~15%, not real slicing)"],
+    ["slice_id", esc(done.slice_id || submit.slice_id)],
+  ];
+  $("details").querySelector("tbody").innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td class="n">${esc(v)}</td></tr>`).join("");
+
+  if (done.status === "failed") {
+    $("errText").textContent = "Estimation error: " + (done.error || "unknown");
+  } else {
+    $("errText").textContent = "";
+  }
+
+  $("resultCard").style.display = "block";
+  $("json").style.display = "block";
+  $("jsonBody").textContent = JSON.stringify({ submit, final: done }, null, 2);
+  setStatus("ok", submit.cached
+    ? "Cache hit — same file hash + same params returns the stored result instantly, no charge."
+    : submit.file_reused
+      ? "Recalculated with edited params — file identified by its hash, no re-upload needed."
+      : "Estimation finished ✅ — note the returned file_hash is now reusable for instant re-runs.");
+}
+</script>
+</body>
+</html>
