@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-[RatioCAD](https://ratiocad.com) API 的零依赖集成演示 —— **上传 CAD 模型、解析几何数据、运行 DFM（可制造性设计）检测，并在自己的网站上嵌入可交互 3D 预览器**。
+[RatioCAD](https://demo.ratiocad.com/) API 的零依赖集成演示 —— **上传 CAD 模型、解析几何数据、运行 DFM（可制造性设计）检测，并在自己的网站上嵌入可交互 3D 预览器**。
 
 **你可以用它构建：** 3D 打印报价系统、CAD 文件上传与解析流水线、面向电商 / PLM / PDM 的网页 3D 预览、面向零件设计师的可制造性反馈 —— 任何需要在浏览器中**不依赖本地 CAD 内核读取 CAD 几何**的场景。
 
@@ -15,6 +15,10 @@
 | ![上传与解析](docs/screenshots/upload-result.png) | ![缩略图画廊](docs/screenshots/gallery.png) |
 | **解析结果**（几何指标 + DFM 检测） | **画廊预览弹窗**（可交互 3D） |
 | ![解析结果](docs/screenshots/dfm-detail.png) | ![画廊预览弹窗](docs/screenshots/gallery-preview.png) |
+
+**切片估重**（面向按重量报价的 FDM 估重 —— 传入打印参数，输出估算重量）：
+
+![切片估重](docs/screenshots/slice.png)
 
 **iframe 嵌入配置**（URL 参数 + locale + 实时预览）：
 
@@ -32,11 +36,12 @@
 | **安全设计** | API Key 只存在你的后端；demo 的 Node 代理复刻了推荐的生产架构 |
 | **零依赖** | 仅用 Node ≥ 20 内置能力 —— 一个 `server.mjs`，无需 `npm install` |
 
-三个页面模拟真实的第三方集成场景（例如 3D 打印报价系统）：
+四个页面模拟真实的第三方集成场景（例如 3D 打印报价系统）：
 
 | 页面 | 演示内容 |
 |---|---|
 | **上传与解析**（`/`） | Multipart 上传 → **实时进度**（1 秒轮询、阶段标签、ETA）→ 几何指标、DFM 检测摘要、缩略图、一体化 3D 预览。可连续提交多个文件并行跟踪。 |
+| **切片估重**（`/slice.html`） | 面向按重量报价的 FDM 打印估重：上传模型并设置打印参数（材料、填充率、壁层数、层高）→ 估算重量（外壳 + 填充 + 支撑 × 材料密度）。相同文件哈希自动复用缓存结果。 |
 | **iframe 嵌入配置**（`/embed.html`） | 一个 iframe 把 RatioCAD 预览器嵌入第三方网站：URL 参数（`hide_meta`、`hide_toolbar`、`hide_tools`、`locale`）、高度控制、`postMessage` 事件（`viewer:ready` / `viewer:error`）。 |
 | **缩略图画廊**（`/gallery.html`） | 基于你自己已解析任务构建的模型列表：PNG 缩略图、点击弹出 3D 预览对话框（海报图预绘、iframe 池 + 串行预加载 + LRU 淘汰）。 |
 
@@ -86,6 +91,8 @@ node server.mjs           # 或者：npm start
 | `POST /api/v1/task/{id}/share` | 幂等创建匿名分享 **token** 用于嵌入预览器 |
 | `GET /api/v1/tasks` | 你的任务分页列表（画廊页数据源） |
 | `GET /api/v1/rules` | 可用 DFM 工艺及兼容材料 |
+| `POST /api/v1/slice` | FDM 切片估重：multipart 上传（或传 `file_hash` 免重复上传）+ 打印参数 → 估算打印重量；命中缓存即时返回 |
+| `GET /api/v1/slice/{id}` | 轮询切片估重直到 `status` 为 `success` / `failed`，随后读取结果 |
 | `DELETE /api/v1/task/{id}` | 删除任务 |
 
 进度 `stage` 顺序：`queued → started → file_ready → geometry_load → tessellate → glb_export → dfm_check → thickness_map → thumbnail → done`。
@@ -113,6 +120,7 @@ ratiocad-api-demo/
 ├── server.mjs          # 零依赖 Node 服务器：静态文件 + API 代理（注入 X-API-Key）
 ├── public/
 │   ├── index.html      # 上传 → 实时进度 → 结果 → 3D 预览
+│   ├── slice.html      # FDM 切片估重（面向按重量报价）
 │   ├── embed.html      # iframe 嵌入配置 + postMessage 事件
 │   └── gallery.html    # 缩略图画廊 + 预览对话框（iframe 池、预加载、LRU）
 ├── .env.example        # 配置模板
